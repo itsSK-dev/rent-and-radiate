@@ -123,6 +123,28 @@ Deno.serve(async (req) => {
       return json({ ok: false, status: "failed" });
     }
 
+    // Bind the payment proof to THIS rental: a success can only be accepted for
+    // the Razorpay order our server created and stored on the rental. Without a
+    // stored order ID (or with a different one) a valid signature from another
+    // checkout must never mark this rental as paid.
+    if (
+      typeof razorpay_order_id !== "string" ||
+      !rental.razorpay_order_id ||
+      rental.razorpay_order_id !== razorpay_order_id
+    ) {
+      await logAttempt(admin, {
+        rental_id: rentalId,
+        user_id: userId,
+        outcome: "order_id_mismatch",
+        reason: "Payment proof is not bound to this rental's Razorpay order",
+        razorpay_order_id: typeof razorpay_order_id === "string" ? razorpay_order_id : null,
+        razorpay_payment_id,
+        amount: rental.grand_total,
+        ip, ua,
+      });
+      return json({ error: "Order ID mismatch" }, 400);
+    }
+
     // HMAC verify
     const keySecret = Deno.env.get("RAZORPAY_KEY_SECRET")!;
     const expected = createHmac("sha256", keySecret)

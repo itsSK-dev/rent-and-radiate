@@ -8,6 +8,13 @@
       "when": 1798631671539,
       "tag": "0000_order_contact_location_and_otp_guards",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798632284975,
+      "tag": "0001_harden_selected_security_findings",
+      "breakpoints": true
     }
   ]
 }

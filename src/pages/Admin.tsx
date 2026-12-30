@@ -86,19 +86,33 @@ const Admin = () => {
     const { data, error } = await supabase
       .from("disputes")
       .select(`
-        id,rental_id,opened_by,reason,status,resolution,admin_notes,evidence_images,created_at,
+        id,rental_id,opened_by,reason,status,resolution,evidence_images,created_at,
+        private_notes:dispute_admin_notes(notes),
         rental:rentals(id,start_date,end_date,grand_total,status,product:products(title),store:stores(name)),
         opener:profiles!disputes_opened_by_profiles_fkey(full_name)
       `)
       .order("created_at", { ascending: false });
     if (error) { toast.error(error.message); return; }
-    setDisputes((data as any) ?? []);
+    // Internal notes live in an admin-only table, never on the dispute row parties can read.
+    setDisputes(((data as any[]) ?? []).map((d) => {
+      const pn = Array.isArray(d.private_notes) ? d.private_notes[0] : d.private_notes;
+      return { ...d, admin_notes: pn?.notes ?? null };
+    }));
   }
   useEffect(() => { if (roles.includes("admin")) load(); /* eslint-disable-next-line */ }, [roles]);
 
   async function updateDispute(id: string, patch: Partial<Dispute>) {
-    const { error } = await supabase.from("disputes").update(patch as any).eq("id", id);
-    if (error) return toast.error(error.message);
+    const { admin_notes, ...rest } = patch;
+    if (admin_notes !== undefined) {
+      const { error: noteErr } = await supabase
+        .from("dispute_admin_notes")
+        .upsert({ dispute_id: id, notes: admin_notes || null, updated_by: user?.id ?? null }, { onConflict: "dispute_id" });
+      if (noteErr) return toast.error(noteErr.message);
+    }
+    if (Object.keys(rest).length > 0) {
+      const { error } = await supabase.from("disputes").update(rest as any).eq("id", id);
+      if (error) return toast.error(error.message);
+    }
     toast.success("Dispute updated");
     load();
   }
