@@ -1,3 +1,4 @@
+import { csvRow } from "@/lib/csv";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
@@ -119,17 +120,17 @@ export default function MyPayments() {
     const header = ["order_id", "date", "product", "store", "amount", "method", "status", "rental_days", "payment_id"];
     const lines = [header.join(",")];
     for (const r of filtered) {
-      lines.push([
+      lines.push(csvRow([
         r.id,
         new Date(r.created_at).toISOString(),
-        JSON.stringify(r.product?.title ?? ""),
-        JSON.stringify(r.store?.name ?? ""),
+        r.product?.title ?? "",
+        r.store?.name ?? "",
         r.grand_total,
         r.payment_method ?? "",
         r.payment_status,
         r.days ?? "",
         r.razorpay_payment_id ?? "",
-      ].join(","));
+      ]));
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);

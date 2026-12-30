@@ -29,7 +29,7 @@ export async function getSignedProofUrl(stored: string): Promise<string> {
   const hit = cache.get(path);
   if (hit && hit.exp > now + 30_000) { logAccess(path); return hit.url; }
   const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, SIGN_TTL);
-  if (error || !data?.signedUrl) return stored;
+  if (error || !data?.signedUrl) return ""; // never render an unverified stored link
   cache.set(path, { url: data.signedUrl, exp: now + SIGN_TTL * 1000 });
   logAccess(path);
   return data.signedUrl;

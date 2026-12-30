@@ -59,6 +59,8 @@ Deno.serve(async (req) => {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   }
+  // Set for admin (non-backend) callers: they may only send to their own address.
+  let adminCallerEmail: string | null = null
   {
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
     const userClient = createClient(supabaseUrl, anonKey, {
@@ -84,6 +86,7 @@ Deno.serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
         })
       }
+      adminCallerEmail = (userData.user.email ?? '').toLowerCase()
     }
   }
 
@@ -155,6 +158,22 @@ Deno.serve(async (req) => {
     )
   }
 
+  // An administrator calling this directly can only send to their own
+  // address (e.g. a test send). Emails to customers and shops are sent by the
+  // backend flows, which look the recipient up themselves.
+  if (
+    adminCallerEmail !== null &&
+    !template.to &&
+    (typeof effectiveRecipient !== 'string' ||
+      !adminCallerEmail ||
+      effectiveRecipient.toLowerCase() !== adminCallerEmail)
+  ) {
+    return new Response(
+      JSON.stringify({ error: 'You can only send test emails to your own address' }),
+      { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    )
+  }
+
   // Create Supabase client with service role (bypasses RLS)
   const supabase = createClient(supabaseUrl, supabaseServiceKey)
 
@@ -167,8 +186,8 @@ Deno.serve(async (req) => {
 
   if (suppressionError) {
     console.error('Suppression check failed — refusing to send', {
-      error: suppressionError,
-      effectiveRecipient,
+      error: suppressionError.message,
+      messageId,
     })
     return new Response(
       JSON.stringify({ error: 'Failed to verify suppression status' }),
@@ -188,7 +207,7 @@ Deno.serve(async (req) => {
       status: 'suppressed',
     })
 
-    console.log('Email suppressed', { effectiveRecipient, templateName })
+    console.log('Email suppressed', { messageId, templateName })
     return new Response(
       JSON.stringify({ success: false, reason: 'email_suppressed' }),
       {
@@ -211,8 +230,8 @@ Deno.serve(async (req) => {
 
   if (tokenLookupError) {
     console.error('Token lookup failed', {
-      error: tokenLookupError,
-      email: normalizedEmail,
+      error: tokenLookupError.message,
+      messageId,
     })
     await supabase.from('email_send_log').insert({
       message_id: messageId,
@@ -273,8 +292,8 @@ Deno.serve(async (req) => {
 
     if (reReadError || !storedToken) {
       console.error('Failed to read back unsubscribe token after upsert', {
-        error: reReadError,
-        email: normalizedEmail,
+        error: reReadError?.message,
+        messageId,
       })
       await supabase.from('email_send_log').insert({
         message_id: messageId,
@@ -296,7 +315,7 @@ Deno.serve(async (req) => {
     // Token exists but is already used — email should have been caught by suppression check above.
     // This is a safety fallback; log and skip sending.
     console.warn('Unsubscribe token already used but email not suppressed', {
-      email: normalizedEmail,
+      messageId,
     })
     await supabase.from('email_send_log').insert({
       message_id: messageId,
@@ -361,9 +380,9 @@ Deno.serve(async (req) => {
 
   if (enqueueError) {
     console.error('Failed to enqueue email', {
-      error: enqueueError,
+      error: enqueueError.message,
       templateName,
-      effectiveRecipient,
+      messageId,
     })
 
     await supabase.from('email_send_log').insert({
@@ -380,7 +399,7 @@ Deno.serve(async (req) => {
     })
   }
 
-  console.log('Transactional email enqueued', { templateName, effectiveRecipient })
+  console.log('Transactional email enqueued', { templateName, messageId })
 
   return new Response(
     JSON.stringify({ success: true, queued: true }),

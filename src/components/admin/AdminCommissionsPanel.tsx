@@ -1,3 +1,4 @@
+import { csvRow } from "@/lib/csv";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -133,10 +134,7 @@ export function AdminCommissionsPanel() {
 
   function exportCSV(rows: any[], headers: string[], keys: string[], name: string) {
     const csv = [headers.join(",")].concat(
-      rows.map((r) => keys.map((k) => {
-        const v = r[k] ?? "";
-        return typeof v === "string" && /[,"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : String(v);
-      }).join(","))
+      rows.map((r) => csvRow(keys.map((k) => r[k])))
     ).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);

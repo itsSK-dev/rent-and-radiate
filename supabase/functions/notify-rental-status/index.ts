@@ -12,6 +12,65 @@ function isAllowedEventKey(key: string) {
   return ALLOWED_EVENT_PREFIXES.some((p) => key.startsWith(p))
 }
 
+// Wording used when a shop owner triggers an email. Shop owners never write the
+// headline or status line of a platform email themselves — it is chosen here
+// from the event, so a shop cannot send customers arbitrary text in our name.
+const SAFE_TEXT: Record<string, Record<string, [string, string]>> = {
+  order: {
+    confirmed: ['Order confirmed', 'Your order has been confirmed.'],
+    accepted: ['Order accepted', 'Your order has been accepted by the store.'],
+    rejected: ['Order rejected', 'Unfortunately the store could not accept your order.'],
+    packing: ['Order is being packed', 'Your order is now being packed.'],
+    packed: ['Order packed', 'Your order is packed and ready for delivery.'],
+    ready_for_pickup: ['Order ready', 'Your order is ready for pickup.'],
+    out_for_delivery: ['Out for delivery', 'Your order is on its way.'],
+    delivered: ['Order delivered', 'Your order has been delivered. Enjoy!'],
+    cancelled: ['Order cancelled', 'This order has been cancelled.'],
+  },
+  delivery: {
+    accepted: ['Your order has been accepted', 'Status: accepted'],
+    packed: ['Your order is packed', 'Status: packed'],
+    out_for_delivery: ['Your order is out for delivery', 'Status: out for delivery'],
+    delivered: ['Your order has been delivered', 'Status: delivered'],
+  },
+  return: {
+    approved: ['Return approved', 'Return status: approved'],
+    rejected: ['Return request rejected', 'Return status: rejected'],
+    pickup_scheduled: ['Return pickup scheduled', 'Return status: pickup scheduled'],
+    picked_up: ['Return picked up', 'Return status: picked up'],
+    returned_to_store: ['Return received by store', 'Return status: returned to store'],
+    refund_processed: ['Refund processed', 'Return status: refund processed'],
+    completed: ['Return completed', 'Return status: completed'],
+  },
+  extension: {
+    approved: ['Extension approved', 'Your rental extension was approved.'],
+    rejected: ['Extension request declined', 'Your store could not approve this extension.'],
+  },
+}
+
+function safeTextFor(eventKey: string): { headline: string; statusLine: string } {
+  const [group, ...rest] = eventKey.split('-')
+  const status = rest.join('_').toLowerCase().replace(/[^a-z_]/g, '').replace(/_+$/g, '')
+  const hit = SAFE_TEXT[group]?.[status]
+  if (hit) return { headline: hit[0], statusLine: hit[1] }
+  const label = group === 'return' ? 'Return' : group === 'refund' ? 'Refund' : 'Order'
+  return { headline: `${label} update`, statusLine: `There is an update on your ${label.toLowerCase()}.` }
+}
+
+// A shop's optional note is passed on as plain text, clearly attributed to the
+// shop, with links removed.
+function shopNote(message: unknown, storeName: string | undefined): string | undefined {
+  if (typeof message !== 'string') return undefined
+  const cleaned = message
+    .replace(/(https?:\/\/|www\.)\S+/gi, '[link removed]')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 500)
+  if (!cleaned) return undefined
+  return `Note from ${storeName || 'the shop'}: ${cleaned}`
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response(null, { headers: corsHeaders })
 
@@ -75,6 +134,7 @@ Deno.serve(async (req) => {
   if (rErr || !rental) return json({ error: 'Rental not found' }, 404)
 
   // --- Authorization: only admins, store owner of the rental, or service-role calls ---
+  let trustedCaller = isServiceRole
   if (!isServiceRole) {
     if (!callerId) return json({ error: 'Forbidden' }, 403)
     const { data: isAdminData } = await admin.rpc('has_role', {
@@ -85,7 +145,15 @@ Deno.serve(async (req) => {
     if (!isAdmin && !isStoreOwner) {
       return json({ error: 'Forbidden' }, 403)
     }
+    trustedCaller = isAdmin
   }
+
+  // Only the platform (backend or an administrator) may write its own wording.
+  const storeNameForNote = (rental as any).store?.name as string | undefined
+  const safe = safeTextFor(eventKey)
+  const finalHeadline: string = trustedCaller ? headline : safe.headline
+  const finalStatusLine: string | undefined = trustedCaller ? statusLine : safe.statusLine
+  const finalMessage: string | undefined = trustedCaller ? message : shopNote(message, storeNameForNote)
 
   const recipients: { kind: string; rec: Recipient }[] = []
 
@@ -111,11 +179,11 @@ Deno.serve(async (req) => {
   for (const { kind, rec } of recipients) {
     const templateData = {
       recipientName: rec.name,
-      headline,
-      statusLine,
+      headline: finalHeadline,
+      statusLine: finalStatusLine,
       message: kind === 'store'
-        ? (message ? `Customer update: ${message}` : `Action update for order ${rental.id.slice(0,8)}.`)
-        : message,
+        ? (finalMessage ? `Customer update: ${finalMessage}` : `Action update for order ${rental.id.slice(0,8)}.`)
+        : finalMessage,
       productTitle: (rental as any).product?.title,
       storeName: (rental as any).store?.name,
       orderId: rental.id.slice(0, 8),
@@ -131,7 +199,7 @@ Deno.serve(async (req) => {
         templateData,
       },
     })
-    sent.push({ kind, email: rec.email, ok: !error, error: error?.message, data })
+    sent.push({ kind, ok: !error, error: error?.message })
   }
 
   return json({ ok: true, sent })

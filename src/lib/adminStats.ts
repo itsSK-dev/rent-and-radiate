@@ -1,3 +1,4 @@
+import { csvCell } from "@/lib/csv";
 import { supabase } from "@/integrations/supabase/client";
 import { format, startOfDay, startOfWeek, startOfMonth, startOfYear, subDays, subMonths } from "date-fns";
 
@@ -180,11 +181,7 @@ export function csvDownload(filename: string, rows: Array<Record<string, any>>) 
     headers.join(","),
     ...rows.map((r) =>
       headers
-        .map((h) => {
-          const v = r[h] ?? "";
-          const s = String(v).replace(/"/g, '""');
-          return /[",\n]/.test(s) ? `"${s}"` : s;
-        })
+        .map((h) => csvCell(r[h]))
         .join(","),
     ),
   ].join("\n");

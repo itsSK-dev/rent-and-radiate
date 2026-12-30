@@ -1,3 +1,4 @@
+import { csvRow } from "@/lib/csv";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -104,12 +105,12 @@ export function AdminPaymentsPanel() {
     const header = ["id","created_at","status","amount","commission","store","rental_id","user_reference","payout_status","payout_paid_at"];
     const lines = [header.join(",")];
     for (const r of filtered) {
-      lines.push([
+      lines.push(csvRow([
         r.id, r.created_at, r.status, r.amount, r.commission_amount,
-        JSON.stringify(r.store?.name ?? ""), r.rental_id,
-        JSON.stringify(r.user_reference ?? ""),
+        r.store?.name ?? "", r.rental_id,
+        r.user_reference ?? "",
         r.payout_status, r.payout_paid_at ?? "",
-      ].join(","));
+      ]));
     }
     const blob = new Blob([lines.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
