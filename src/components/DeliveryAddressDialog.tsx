@@ -8,7 +8,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import {
-  type DeliveryAddress, EMPTY_ADDRESS, addressFromProfile, profileAddressPayload, validateAddress,
+  type DeliveryAddress, EMPTY_ADDRESS, addressFromProfile, profileAddressPayload, profileContactPayload,
+  validateAddress, validateContact,
 } from "@/lib/address";
 
 /** Loads the signed-in customer's saved delivery address (profiles.addr_*). */
@@ -23,7 +24,7 @@ export function useSavedAddress() {
     (async () => {
       const { data } = await supabase
         .from("profiles")
-        .select("full_name, phone, addr_full_name, addr_mobile, addr_house, addr_street, addr_landmark, addr_city, addr_state, addr_pin, addr_instructions")
+        .select("full_name, phone, addr_full_name, addr_mobile, addr_house, addr_street, addr_landmark, addr_city, addr_state, addr_pin, addr_instructions, addr_lat, addr_lng")
         .eq("id", user.id)
         .maybeSingle();
       if (!active) return;
@@ -47,7 +48,10 @@ export function DeliveryAddressDialog({
   trigger,
   open: controlledOpen,
   onOpenChange,
+  contactOnly,
 }: {
+  /** Pickup orders: only collect the name and mobile number. */
+  contactOnly?: boolean;
   value: DeliveryAddress;
   onSaved: (a: DeliveryAddress) => void;
   trigger?: React.ReactNode;
@@ -64,17 +68,17 @@ export function DeliveryAddressDialog({
   useEffect(() => { if (open) setDraft(value); }, [open, value]);
 
   async function save() {
-    const problem = validateAddress(draft);
+    const problem = contactOnly ? validateContact(draft) : validateAddress(draft);
     if (problem) return toast.error(problem);
     if (!user) return toast.error("Please sign in first.");
     setSaving(true);
     const { error } = await supabase
       .from("profiles")
-      .update(profileAddressPayload(draft) as any)
+      .update((contactOnly ? profileContactPayload(draft) : profileAddressPayload(draft)) as any)
       .eq("id", user.id);
     setSaving(false);
     if (error) return toast.error(error.message);
-    toast.success("Delivery address saved");
+    toast.success(contactOnly ? "Contact details saved" : "Delivery address saved");
     onSaved(draft);
     setOpen(false);
   }
@@ -82,17 +86,19 @@ export function DeliveryAddressDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       {trigger && <DialogTrigger asChild>{trigger}</DialogTrigger>}
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Delivery address</DialogTitle>
+          <DialogTitle>{contactOnly ? "Contact details" : "Delivery address"}</DialogTitle>
           <DialogDescription>
-            We need your complete address before your order can be placed and paid for.
+            {contactOnly
+              ? "We need your name and mobile number before your order can be placed, so the store can reach you."
+              : "We need your mobile number, complete address and pinned location before your order can be placed and paid for."}
           </DialogDescription>
         </DialogHeader>
-        <AddressFields value={draft} onChange={setDraft} disabled={saving} />
+        <AddressFields value={draft} onChange={setDraft} disabled={saving} contactOnly={contactOnly} />
         <DialogFooter>
           <Button variant="hero" onClick={save} disabled={saving}>
-            {saving ? "Saving…" : "Save address"}
+            {saving ? "Saving…" : contactOnly ? "Save contact details" : "Save address"}
           </Button>
         </DialogFooter>
       </DialogContent>

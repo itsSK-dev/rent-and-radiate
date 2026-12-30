@@ -16,7 +16,7 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import { DeliveryAddressDialog } from "@/components/DeliveryAddressDialog";
 import {
-  addressFromRental, addressLines, isAddressComplete, rentalAddressPayload,
+  addressFromRental, addressLines, isAddressComplete, isContactComplete, rentalAddressPayload, rentalContactPayload,
   type DeliveryAddress,
 } from "@/lib/address";
 
@@ -51,6 +51,8 @@ type Rental = {
   ship_state: string | null;
   ship_pin: string | null;
   ship_instructions: string | null;
+  ship_lat: number | null;
+  ship_lng: number | null;
 };
 
 type ProductLite = { title: string; images: string[] };
@@ -105,7 +107,7 @@ const Checkout = () => {
     (async () => {
       const [{ data: r, error }, { data: psRows }] = await Promise.all([
         supabase.from("rentals")
-          .select("id, customer_id, store_id, grand_total, rental_total, deposit, subtotal, discount_amount, gst_amount, delivery_fee, payment_status, status, product_id, kind, quantity, commission_amount, platform_fee, protection_plan, protection_plan_fee, reward_points_used, reward_discount, delivery_method, ship_full_name, ship_mobile, ship_house, ship_street, ship_landmark, ship_city, ship_state, ship_pin, ship_instructions")
+          .select("id, customer_id, store_id, grand_total, rental_total, deposit, subtotal, discount_amount, gst_amount, delivery_fee, payment_status, status, product_id, kind, quantity, commission_amount, platform_fee, protection_plan, protection_plan_fee, reward_points_used, reward_discount, delivery_method, ship_full_name, ship_mobile, ship_house, ship_street, ship_landmark, ship_city, ship_state, ship_pin, ship_instructions, ship_lat, ship_lng")
           .eq("id", rentalId!).maybeSingle(),
         (supabase as any).rpc("get_public_payment_settings"),
       ]);
@@ -161,7 +163,7 @@ const Checkout = () => {
       .from("rentals")
       .update({ reward_points_used: Math.max(0, Math.floor(pointsToUse)) })
       .eq("id", rental.id)
-      .select("id, customer_id, store_id, grand_total, rental_total, deposit, subtotal, discount_amount, gst_amount, delivery_fee, payment_status, status, product_id, kind, quantity, commission_amount, platform_fee, protection_plan, protection_plan_fee, reward_points_used, reward_discount, delivery_method, ship_full_name, ship_mobile, ship_house, ship_street, ship_landmark, ship_city, ship_state, ship_pin, ship_instructions")
+      .select("id, customer_id, store_id, grand_total, rental_total, deposit, subtotal, discount_amount, gst_amount, delivery_fee, payment_status, status, product_id, kind, quantity, commission_amount, platform_fee, protection_plan, protection_plan_fee, reward_points_used, reward_discount, delivery_method, ship_full_name, ship_mobile, ship_house, ship_street, ship_landmark, ship_city, ship_state, ship_pin, ship_instructions, ship_lat, ship_lng")
       .maybeSingle();
     setRedeemBusy(false);
     if (error || !data) return toast.error(error?.message ?? "Could not apply points");
@@ -296,12 +298,13 @@ const Checkout = () => {
   /** Snapshot the address onto this specific order so it stays with it forever. */
   async function saveAddressOnOrder(a: DeliveryAddress) {
     if (!rental) return;
+    const patch = rental.delivery_method === "delivery" ? rentalAddressPayload(a) : rentalContactPayload(a);
     const { error } = await supabase
       .from("rentals")
-      .update(rentalAddressPayload(a) as any)
+      .update(patch as any)
       .eq("id", rental.id);
     if (error) return toast.error(error.message);
-    setRental({ ...rental, ...(rentalAddressPayload(a) as any) });
+    setRental({ ...rental, ...(patch as any) });
   }
 
   if (loading || !rental) {
@@ -321,7 +324,9 @@ const Checkout = () => {
   const upiConfigured = !!settings?.upi_id;
   const allowCOD = rental.kind === "buy";
   const orderAddress = addressFromRental(rental);
-  const needsAddress = rental.delivery_method === "delivery" && !isAddressComplete(orderAddress);
+  const isDeliveryOrder = rental.delivery_method === "delivery";
+  // Delivery orders need the full address + pinned location; pickup orders need name + mobile.
+  const needsAddress = isDeliveryOrder ? !isAddressComplete(orderAddress) : !isContactComplete(orderAddress);
 
   const methods: { key: MethodKey; label: string; desc: string; icon: any; disabled?: boolean; hint?: string }[] = [
     { key: "upi", label: "UPI", desc: "GPay, PhonePe, Paytm, BHIM & more", icon: Smartphone },
@@ -404,12 +409,14 @@ const Checkout = () => {
 
 
 
-          {rental.delivery_method === "delivery" && !isPaid && !isPending && (
+          {(isDeliveryOrder || needsAddress) && !isPaid && !isPending && (
             <div className={`rounded-2xl border p-4 ${needsAddress ? "border-destructive/40 bg-destructive/5" : "border-border bg-secondary/40"}`}>
-              <p className="text-xs uppercase tracking-wider text-muted-foreground">Delivery address</p>
+              <p className="text-xs uppercase tracking-wider text-muted-foreground">{isDeliveryOrder ? "Delivery address" : "Contact details"}</p>
               {needsAddress ? (
                 <p className="text-sm mt-1">
-                  A complete delivery address is required before you can pay for this order.
+                  {isDeliveryOrder
+                    ? "Your mobile number, complete delivery address and pinned map location are required before you can pay for this order."
+                    : "Your name and a valid mobile number are required before you can pay for this order."}
                 </p>
               ) : (
                 <div className="mt-1 text-sm">
@@ -425,9 +432,10 @@ const Checkout = () => {
               <DeliveryAddressDialog
                 value={orderAddress}
                 onSaved={saveAddressOnOrder}
+                contactOnly={!isDeliveryOrder}
                 trigger={
                   <Button variant={needsAddress ? "hero" : "soft"} size="sm" className="mt-3">
-                    {needsAddress ? "Add delivery address" : "Edit address"}
+                    {isDeliveryOrder ? (needsAddress ? "Add delivery address" : "Edit address") : "Add contact details"}
                   </Button>
                 }
               />
@@ -448,7 +456,9 @@ const Checkout = () => {
             </div>
           ) : needsAddress ? (
             <div className="rounded-xl bg-secondary p-4 text-sm text-muted-foreground">
-              Payment options unlock once your complete delivery address is saved.
+              {isDeliveryOrder
+                ? "Payment options unlock once your complete delivery address and location are saved."
+                : "Payment options unlock once your contact details are saved."}
             </div>
           ) : selected === null ? (
             <div className="space-y-3 pt-2">

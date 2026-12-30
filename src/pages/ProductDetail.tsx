@@ -25,7 +25,10 @@ import { ProductCard, type ProductCardData } from "@/components/ProductCard";
 import { Seo, SITE_URL } from "@/components/Seo";
 import { Star } from "lucide-react";
 import { DeliveryAddressDialog, useSavedAddress } from "@/components/DeliveryAddressDialog";
-import { isAddressComplete, rentalAddressPayload, validateAddress } from "@/lib/address";
+import {
+  isAddressComplete, isContactComplete, rentalAddressPayload, rentalContactPayload,
+  validateAddress, validateContact,
+} from "@/lib/address";
 import { findClosedStore, storeClosedMessage } from "@/lib/storeAvailability";
 
 type Product = {
@@ -69,6 +72,7 @@ const ProductDetail = () => {
   const { address, setAddress } = useSavedAddress();
   const [addrOpen, setAddrOpen] = useState(false);
   const addressComplete = isAddressComplete(address);
+  const contactComplete = isContactComplete(address);
   const [submitting, setSubmitting] = useState(false);
   const [protectionPlan, setProtectionPlan] = useState(false);
   const [bookedDates, setBookedDates] = useState<Date[]>([]);
@@ -212,13 +216,14 @@ const ProductDetail = () => {
       if (span.some(isBlocked)) return toast.error("Some dates are already booked. Pick a free range.");
     }
     if (qty > (product!.quantity ?? 0)) return toast.error("Not enough stock.");
-    if (delivery === "delivery") {
-      const problem = validateAddress(address);
-      if (problem) {
-        toast.error(`${problem} Please save your complete delivery address to continue.`);
-        setAddrOpen(true);
-        return;
-      }
+    if (submitting) return;
+    const problem = delivery === "delivery" ? validateAddress(address) : validateContact(address);
+    if (problem) {
+      toast.error(delivery === "delivery"
+        ? `${problem} Please save your complete delivery address to continue.`
+        : `${problem} Please save your contact details to continue.`);
+      setAddrOpen(true);
+      return;
     }
     setSubmitting(true);
     // Live re-check: the vendor may have closed the store since page load.
@@ -249,7 +254,7 @@ const ProductDetail = () => {
       grand_total: totals.grandTotal,
       delivery_method: delivery,
       protection_plan: mode === "rent" ? protectionPlan : false,
-      ...(delivery === "delivery" ? rentalAddressPayload(address) : {}),
+      ...(delivery === "delivery" ? rentalAddressPayload(address) : rentalContactPayload(address)),
     };
 
     const { data: created, error } = await supabase.from("rentals").insert(payload).select("id").single();
@@ -418,28 +423,35 @@ const ProductDetail = () => {
                   <DeliveryOpt value="pickup" label="Pickup" />
                   <DeliveryOpt value="delivery" label="Delivery" />
                 </RadioGroup>
-                {delivery === "delivery" && (
-                  <div className="mt-2 text-xs">
-                    {addressComplete ? (
+                <div className="mt-2 text-xs">
+                  {delivery === "delivery" ? (
+                    addressComplete ? (
                       <p className="text-muted-foreground">
-                        Deliver to {address.full_name}, {address.city} {address.pin}
+                        Deliver to {address.full_name}, {address.city} {address.pin} · {address.mobile}
                       </p>
                     ) : (
-                      <p className="text-muted-foreground">Complete delivery address required.</p>
-                    )}
-                    <DeliveryAddressDialog
-                      value={address}
-                      onSaved={setAddress}
-                      open={addrOpen}
-                      onOpenChange={setAddrOpen}
-                      trigger={
-                        <Button variant="link" size="sm" className="px-0 h-auto">
-                          {addressComplete ? "Edit address" : "Add delivery address"}
-                        </Button>
-                      }
-                    />
-                  </div>
-                )}
+                      <p className="text-muted-foreground">Mobile number, complete address and map location required.</p>
+                    )
+                  ) : contactComplete ? (
+                    <p className="text-muted-foreground">Contact: {address.full_name} · {address.mobile}</p>
+                  ) : (
+                    <p className="text-muted-foreground">Your name and a valid mobile number are required.</p>
+                  )}
+                  <DeliveryAddressDialog
+                    value={address}
+                    onSaved={setAddress}
+                    open={addrOpen}
+                    onOpenChange={setAddrOpen}
+                    contactOnly={delivery !== "delivery"}
+                    trigger={
+                      <Button variant="link" size="sm" className="px-0 h-auto">
+                        {delivery === "delivery"
+                          ? (addressComplete ? "Edit address" : "Add delivery address")
+                          : (contactComplete ? "Edit contact details" : "Add contact details")}
+                      </Button>
+                    }
+                  />
+                </div>
               </div>
 
             </div>

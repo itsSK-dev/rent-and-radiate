@@ -16,7 +16,10 @@ import { computeLine, computeOrderTotals, inr, type LineBreakdown } from "@/lib/
 import { usePlatformSettings } from "@/hooks/usePlatformSettings";
 import { cn } from "@/lib/utils";
 import { DeliveryAddressDialog, useSavedAddress } from "@/components/DeliveryAddressDialog";
-import { addressLines, isAddressComplete, rentalAddressPayload, validateAddress } from "@/lib/address";
+import {
+  addressLines, isAddressComplete, isContactComplete, rentalAddressPayload, rentalContactPayload,
+  validateAddress, validateContact,
+} from "@/lib/address";
 import { findClosedStore, storeClosedMessage } from "@/lib/storeAvailability";
 
 type CartRow = {
@@ -45,6 +48,7 @@ const Cart = () => {
   const [addrOpen, setAddrOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const addressComplete = isAddressComplete(address);
+  const contactComplete = isContactComplete(address);
 
   useEffect(() => { document.title = "Cart · Rent & Radiate"; }, []);
 
@@ -115,14 +119,14 @@ const Cart = () => {
 
   // Group by store — we'll create one rental per cart item (simplest & matches existing schema).
   async function checkout() {
-    if (items.length === 0) return;
-    if (delivery === "delivery") {
-      const problem = validateAddress(address);
-      if (problem) {
-        toast.error(`${problem} Please save your complete delivery address to continue.`);
-        setAddrOpen(true);
-        return;
-      }
+    if (items.length === 0 || submitting) return;
+    const problem = delivery === "delivery" ? validateAddress(address) : validateContact(address);
+    if (problem) {
+      toast.error(delivery === "delivery"
+        ? `${problem} Please save your complete delivery address to continue.`
+        : `${problem} Please save your contact details to continue.`);
+      setAddrOpen(true);
+      return;
     }
     setSubmitting(true);
     // Availability can change between adding to cart and checking out — verify
@@ -169,7 +173,7 @@ const Cart = () => {
           commission_amount: single.commission,
           grand_total: single.grandTotal,
           delivery_method: delivery,
-          ...(delivery === "delivery" ? rentalAddressPayload(address) : { address: null }),
+          ...(delivery === "delivery" ? rentalAddressPayload(address) : rentalContactPayload(address)),
         };
         const { data, error } = await supabase.from("rentals").insert(payload).select("id").single();
         if (error || !data) throw new Error(error?.message ?? "Failed to create order");
@@ -273,39 +277,49 @@ const Cart = () => {
                   <DeliveryOpt value="pickup" label="Pickup" />
                   <DeliveryOpt value="delivery" label="Delivery" />
                 </RadioGroup>
-                {delivery === "delivery" && (
-                  <div className="mt-3 rounded-2xl border border-border bg-secondary/40 p-3 text-sm">
-                    <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
-                      <MapPin className="h-3.5 w-3.5" /> Delivery address
-                    </p>
-                    {addressComplete ? (
+                <div className="mt-3 rounded-2xl border border-border bg-secondary/40 p-3 text-sm">
+                  <p className="flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5" /> {delivery === "delivery" ? "Delivery address" : "Contact details"}
+                  </p>
+                  {delivery === "delivery" ? (
+                    addressComplete ? (
                       <div className="mt-1.5">
                         <p className="font-medium">{address.full_name} · {address.mobile}</p>
                         {addressLines(address).map((l, i) => (
                           <p key={i} className="text-xs text-muted-foreground">{l}</p>
                         ))}
+                        <p className="text-xs text-muted-foreground">Location pinned on map</p>
                         {address.instructions && (
                           <p className="text-xs text-muted-foreground mt-1">Note: {address.instructions}</p>
                         )}
                       </div>
                     ) : (
                       <p className="mt-1.5 text-xs text-muted-foreground">
-                        No complete address saved yet. Add it to continue.
+                        Mobile number, complete address and map location are required. Add them to continue.
                       </p>
-                    )}
-                    <DeliveryAddressDialog
-                      value={address}
-                      onSaved={setAddress}
-                      open={addrOpen}
-                      onOpenChange={setAddrOpen}
-                      trigger={
-                        <Button variant="soft" size="sm" className="mt-3">
-                          {addressComplete ? "Edit address" : "Add delivery address"}
-                        </Button>
-                      }
-                    />
-                  </div>
-                )}
+                    )
+                  ) : contactComplete ? (
+                    <p className="mt-1.5 font-medium">{address.full_name} · {address.mobile}</p>
+                  ) : (
+                    <p className="mt-1.5 text-xs text-muted-foreground">
+                      Your name and a valid mobile number are required. Add them to continue.
+                    </p>
+                  )}
+                  <DeliveryAddressDialog
+                    value={address}
+                    onSaved={setAddress}
+                    open={addrOpen}
+                    onOpenChange={setAddrOpen}
+                    contactOnly={delivery !== "delivery"}
+                    trigger={
+                      <Button variant="soft" size="sm" className="mt-3">
+                        {delivery === "delivery"
+                          ? (addressComplete ? "Edit address" : "Add delivery address")
+                          : (contactComplete ? "Edit contact details" : "Add contact details")}
+                      </Button>
+                    }
+                  />
+                </div>
               </div>
 
               <div className="space-y-1.5 text-sm border-t border-border pt-4">

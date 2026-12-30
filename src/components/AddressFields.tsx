@@ -2,6 +2,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import type { DeliveryAddress } from "@/lib/address";
+import { LocationPicker } from "@/components/LocationPicker";
 
 /**
  * Reusable delivery-address form fields. Purely presentational — the parent
@@ -11,10 +12,13 @@ export function AddressFields({
   value,
   onChange,
   disabled,
+  contactOnly,
 }: {
   value: DeliveryAddress;
   onChange: (next: DeliveryAddress) => void;
   disabled?: boolean;
+  /** Pickup orders only need a name and mobile number. */
+  contactOnly?: boolean;
 }) {
   const set = (k: keyof DeliveryAddress) => (e: { target: { value: string } }) =>
     onChange({ ...value, [k]: e.target.value });
@@ -27,8 +31,9 @@ export function AddressFields({
       </div>
       <div>
         <Label htmlFor="ad-mobile">Mobile number *</Label>
-        <Input id="ad-mobile" type="tel" inputMode="numeric" className="mt-1.5" value={value.mobile} onChange={set("mobile")} disabled={disabled} />
+        <Input id="ad-mobile" type="tel" inputMode="numeric" autoComplete="tel" maxLength={14} placeholder="10-digit mobile" className="mt-1.5" value={value.mobile} onChange={set("mobile")} disabled={disabled} />
       </div>
+      {!contactOnly && (<>
       <div>
         <Label htmlFor="ad-house">House / Flat / Building *</Label>
         <Input id="ad-house" className="mt-1.5" value={value.house} onChange={set("house")} disabled={disabled} />
@@ -57,6 +62,15 @@ export function AddressFields({
         <Label htmlFor="ad-note">Delivery instructions</Label>
         <Textarea id="ad-note" rows={2} className="mt-1.5" value={value.instructions} onChange={set("instructions")} disabled={disabled} />
       </div>
+      <div className="sm:col-span-2">
+        <LocationPicker
+          lat={value.lat}
+          lng={value.lng}
+          disabled={disabled}
+          onChange={(c) => onChange({ ...value, lat: c.lat, lng: c.lng })}
+        />
+      </div>
+      </>)}
     </div>
   );
 }

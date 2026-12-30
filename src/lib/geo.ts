@@ -60,3 +60,12 @@ export function useUserCoords() {
   }, []);
   return coords;
 }
+
+/**
+ * Google Maps directions link to a destination. Opens the Google Maps app when
+ * it is installed and the browser otherwise; Google Maps itself asks for the
+ * visitor's location to use as the starting point.
+ */
+export function directionsUrl(dest: Coords): string {
+  return `https://www.google.com/maps/dir/?api=1&destination=${dest.lat},${dest.lng}`;
+}

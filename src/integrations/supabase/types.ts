@@ -1772,6 +1772,8 @@ export type Database = {
           addr_house: string | null
           addr_instructions: string | null
           addr_landmark: string | null
+          addr_lat: number | null
+          addr_lng: number | null
           addr_mobile: string | null
           addr_pin: string | null
           addr_state: string | null
@@ -1799,6 +1801,8 @@ export type Database = {
           addr_house?: string | null
           addr_instructions?: string | null
           addr_landmark?: string | null
+          addr_lat?: number | null
+          addr_lng?: number | null
           addr_mobile?: string | null
           addr_pin?: string | null
           addr_state?: string | null
@@ -1825,6 +1829,8 @@ export type Database = {
           addr_house?: string | null
           addr_instructions?: string | null
           addr_landmark?: string | null
+          addr_lat?: number | null
+          addr_lng?: number | null
           addr_mobile?: string | null
           addr_pin?: string | null
           addr_state?: string | null
@@ -2180,6 +2186,8 @@ export type Database = {
           ship_house: string | null
           ship_instructions: string | null
           ship_landmark: string | null
+          ship_lat: number | null
+          ship_lng: number | null
           ship_mobile: string | null
           ship_pin: string | null
           ship_state: string | null
@@ -2243,6 +2251,8 @@ export type Database = {
           ship_house?: string | null
           ship_instructions?: string | null
           ship_landmark?: string | null
+          ship_lat?: number | null
+          ship_lng?: number | null
           ship_mobile?: string | null
           ship_pin?: string | null
           ship_state?: string | null
@@ -2305,6 +2315,8 @@ export type Database = {
           ship_house?: string | null
           ship_instructions?: string | null
           ship_landmark?: string | null
+          ship_lat?: number | null
+          ship_lng?: number | null
           ship_mobile?: string | null
           ship_pin?: string | null
           ship_state?: string | null
@@ -3245,6 +3257,7 @@ export type Database = {
         }
         Returns: number
       }
+      normalize_in_mobile: { Args: { _raw: string }; Returns: string }
       promote_eligible_settlements: {
         Args: Record<PropertyKey, never>
         Returns: number

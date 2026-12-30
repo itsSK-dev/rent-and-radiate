@@ -28,6 +28,7 @@ import { VendorAnalyticsPanel } from "@/components/vendor/VendorAnalyticsPanel";
 import { VendorInventoryPanel } from "@/components/vendor/VendorInventoryPanel";
 import { VendorVerificationCard } from "@/components/vendor/VendorVerificationCard";
 import { StoreAvailabilityCard } from "@/components/vendor/StoreAvailabilityCard";
+import { StoreLocationCard } from "@/components/vendor/StoreLocationCard";
 import { UpcomingReturnsWidget } from "@/components/vendor/UpcomingReturnsWidget";
 import { VerifiedSellerBadge } from "@/components/VerifiedSellerBadge";
 import { VendorStoreProfileForm } from "@/components/vendor/VendorStoreProfileForm";
@@ -181,6 +182,7 @@ const Vendor = () => {
         </div>
 
         {storeId && <StoreAvailabilityCard storeId={storeId} onChanged={refresh} />}
+        {storeId && <StoreLocationCard storeId={storeId} />}
 
         {store && !isApproved && (
           <VendorVerificationCard

@@ -14,6 +14,7 @@ import {
   CheckCircle2, Package, Truck, Home, ClipboardCheck, XCircle, Clock, ShieldCheck, MapPin, CalendarClock,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { StoreDirectionsCard } from "@/components/StoreDirectionsCard";
 import {
   RequestExtensionDialog,
   InitiateReturnDialog,
@@ -45,7 +46,7 @@ type Rental = {
   customer_id: string;
   store_id: string;
   product: { title: string; images: string[] } | null;
-  store: { name: string; city: string | null; owner_id: string } | null;
+  store: { name: string; city: string | null; owner_id: string; address: string | null; lat: number | null; lng: number | null } | null;
 };
 
 const RENT_STEPS = [
@@ -90,7 +91,7 @@ const TrackOrder = () => {
       setFetching(true);
       const { data } = await supabase
         .from("rentals")
-        .select("id,kind,status,payment_status,delivery_method,delivery_stage,delivery_partner,tracking_number,expected_delivery_date,actual_delivered_at,return_initiated_at,returned_at,start_date,end_date,days,quantity,grand_total,deposit,refund_amount,address,customer_id,store_id,product:products(title,images),store:stores(name,city,owner_id)")
+        .select("id,kind,status,payment_status,delivery_method,delivery_stage,delivery_partner,tracking_number,expected_delivery_date,actual_delivered_at,return_initiated_at,returned_at,start_date,end_date,days,quantity,grand_total,deposit,refund_amount,address,customer_id,store_id,product:products(title,images),store:stores(name,city,owner_id,address,lat,lng)")
         .eq("id", rentalId)
         .maybeSingle();
       if (!active) return;
@@ -191,6 +192,17 @@ const TrackOrder = () => {
             )}
           </div>
         </div>
+
+        {/* Store location + directions (independent of delivery-partner navigation) */}
+        {rental.store && !cancelled && (
+          <StoreDirectionsCard
+            name={rental.store.name}
+            address={rental.store.address}
+            city={rental.store.city}
+            lat={rental.store.lat}
+            lng={rental.store.lng}
+          />
+        )}
 
         {/* Delivery details card */}
         {(rental.delivery_partner || rental.tracking_number || rental.expected_delivery_date || rental.actual_delivered_at) && (
