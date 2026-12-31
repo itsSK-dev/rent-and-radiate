@@ -36,6 +36,13 @@
       "when": 1798632924240,
       "tag": "0004_has_role_never_null",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798732311327,
+      "tag": "0005_restore_checkout_payment_settings_access",
+      "breakpoints": true
     }
   ]
 }

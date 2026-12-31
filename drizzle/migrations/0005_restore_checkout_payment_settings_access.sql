@@ -1,0 +1,1 @@
+GRANT EXECUTE ON FUNCTION public.get_public_payment_settings() TO authenticated;
