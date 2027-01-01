@@ -1,83 +1,87 @@
+# Rent and Radiate — staged implementation plan
 
-# Delivery Partner Module — Implementation Plan
+## Scope and release safety
 
-Auto-broadcast assignment, email+password login, shop QR fully replaced by OTP.
+Improve the existing app, not rebuild it. Preserve branding, all accounts and records, current roles, Google/phone sign-in, Razorpay, current checkout pricing, existing customer QR display, and management of active rentals. No live financial or rental-control changes before isolated testing. The current main preview and published app share a Lovable Cloud database; preview alone is not a database safety boundary.
 
-## 1. Database (single migration)
+Use an implementation draft with a separate test database. Confirm isolation from the draft creation result; if it falls back to the live database, stop all database writes and report the blocker. Use clearly identified test fixtures only in the isolated environment, never insert demonstration records into production. Do not accept the draft or publish during implementation.
 
-New enum values and tables. Everything gets GRANTs + RLS.
+Before any live acceptance, the owner must confirm the newest backup timestamp from More → Database → Manage → Backups. The backup inventory cannot be verified by the available tools. Daily database snapshots do not include storage files. A rollback of code does not undo financial transactions or restore database rows.
 
-- `app_role` — add `'delivery_partner'`.
-- `rental_status` — add `'ready_for_pickup'`, `'assigned'`, `'picked_up'`, `'out_for_delivery'`, `'return_scheduled'`, `'return_picked_up'`, `'completed'` (whichever aren't already present — I'll reuse existing ones).
-- `delivery_partners` — one row per partner. Personal info, addresses, vehicle info, docs (URLs to storage), bank/UPI, `status` (`pending`/`approved`/`rejected`/`suspended`), `rejection_reason`, `is_online`, `city`, `pin_code`, `user_id → auth.users`.
-- `delivery_partner_documents` — normalized doc rows (aadhaar_front, aadhaar_back, pan, dl, rc, insurance, profile_photo) referencing a private Storage bucket.
-- `delivery_assignments` — links a `rental_id` to a `delivery_partner_id`; states: `broadcast`, `accepted`, `rejected`, `picked_up`, `delivered`, `return_scheduled`, `return_picked_up`, `returned_to_store`, `cancelled`. Broadcast rows created for all eligible online partners in the shop's city; first-accept wins, others auto-cancel via trigger.
-- `delivery_otps` — `rental_id`, `kind` (`delivery`/`return`), `code_hash`, `expires_at`, `verified_at`. 6-digit code, hashed. Generated when partner marks "arrived"; verified via edge function.
-- `delivery_earnings` — per completed delivery: base fee, distance fee, total, status (`pending`/`paid`).
-- `rentals` additions: `assigned_partner_id`, `pickup_otp_verified_at`, `return_otp_verified_at`.
-- Triggers: notify partners on broadcast, notify customer/shop on status changes, auto-cancel sibling broadcasts on accept, create earnings row on delivered.
-- Storage bucket `delivery-partner-docs` (private) with RLS: partner reads own, admin reads all.
+## Confirmed reuse and gaps
 
-## 2. Edge functions
+- React/Vite application, existing route tree, authentication provider, and protected user_roles support the four required roles. Keep them intact.
+- platform_settings, its admin editor, and get_public_platform_settings already provide centralized pricing controls. The inspected schema has no global rental-service toggle. rental_platform_fee_enabled controls fees, not rental availability.
+- return_requests and return_status_history already exist. One return request currently exists. There is already a UNIQUE rental_id constraint; there are no foreign keys on these two return tables in the inspected constraint results.
+- DeliveryTracking contains customer return submission, progress, photos, and shop actions; Vendor has a separate returns list, and AdminDeliveryPanel reads returns. Extend these rather than creating a duplicate return subsystem.
+- The existing return statuses cover requested → approved → pickup_scheduled → picked_up → returned_to_store → refund_processed → completed, plus rejected. The return triggers log changes and mark the original order returned; they do not implement the requested wallet workflow. The inspected return UPDATE policy covers customer, shop, and admin rather than restricting each operation by actor and transition.
+- No wallet tables were found. Checkout's “Wallets” option means external Razorpay-supported wallets, not an internal Rent and Radiate balance. Rewards are a separate concept and must not be relabeled as money.
+- Existing rental deposit refunds are separate from purchased-product refunds: tg_auto_create_refund_on_return skips purchases. Keep rental deposit processing intact and prevent purchase wallet credits from invoking it.
+- Delivery assignments, partner approval/online status, existing OTP functions, customer QR generation, map coordinates, distance helpers, and Google Maps directions can be reused. verify-rental-qr currently looks up an order token and permits shop/admin/customer callers; it neither authorizes assigned partners nor consumes a delivery verification token.
+- Existing OTP code expects Twilio configuration. The secret-name inventory contains Razorpay credentials but no Twilio API key or sender number. Do not describe SMS as operational.
+- useSupportContact and support_contact exist, but the live support row is support@bloom.example; Contact hardcodes another email and the fallback is also outdated. Updating only one would leave inconsistent support contact details.
 
-- `deliverypartner-generate-otp` — customer requests OTP; stores hashed code; returns plaintext to customer only.
-- `deliverypartner-verify-otp` — partner submits code; verifies + updates rental + assignment state; writes notifications.
-- `deliverypartner-broadcast-assignment` — called when shop marks "ready for pickup"; inserts broadcast rows for online partners in the shop's city; sends realtime notifications.
-- `deliverypartner-accept-assignment` — atomic first-accept-wins; cancels siblings.
+## Stage 1 — rental control and support contact
 
-## 3. Frontend
+Add a default-OFF persistent rental toggle plus change metadata in the existing settings system. Only admins may change it; record audited changes. Preserve all existing rental records, including unpaid existing bookings, while blocking new booking/payment initiation according to the brief. Allow the management and completion of already active rentals. Confirm treatment of extending existing rentals against the owner's preservation rule before disabling extension paths.
 
-### Auth
-- `RoleSelect` gets a third card: "Become a Delivery Partner".
-- `Auth.tsx`: `intent=delivery_partner` branch; on signup redirects to `/delivery/register`.
+Enforce new rental restrictions in order creation and relevant product writes, not just buttons. Inspect automatic product pricing triggers so normal purchase-product edits remain possible while rental pricing is locked. Handle “both” products without disabling their purchase flow. Cover ProductDetail, Cart, Checkout, vendor listing/editing, discovery actions, and agent/API paths. Fail safely if settings cannot load and keep normal purchases available.
 
-### Registration
-- `pages/DeliveryPartnerRegister.tsx` — multi-section form matching every field in the spec, with file uploads to the private bucket. Submits → `delivery_partners` row with `status='pending'`. Shows "Application submitted — awaiting verification" screen.
+Add Rental Management → Global Rental Control to the existing admin interface with status, last-updated time, and administrator. Reuse existing components and styling. Centralize the supplied support email, update customer support surfaces and relevant email templates, and update the support_contact row only in the isolated environment first. Do not change unrelated privacy, partnership, or sender identities without confirming their purpose.
 
-### Delivery Partner Dashboard (`/delivery`)
-- Tabs: Available, Assigned, Active, Return Pickups, History, Earnings, Profile, Documents.
-- Online/Offline toggle in header (writes `is_online`).
-- Realtime subscription to `delivery_assignments` for this partner.
-- Order card: pickup address, delivery address, "Call Shop", "Call Customer", "Open in Maps" (`https://maps.google.com/?q=...`), Accept/Reject, "Mark Picked Up", "Enter OTP".
-- OTP entry uses `InputOTP`; verifies via edge function.
+Acceptance: OFF rejects direct new-rental API attempts and vendor rental edits; existing rental management and normal purchases remain available; ON restores new rentals; non-admin changes fail; support links display the supplied address.
 
-### Customer
-- `MyRentals` / `TrackOrder`: shows delivery partner name + phone + live status when assigned. New "Show Delivery OTP" button that calls `generate-otp` and displays a 6-digit code with 15-minute expiry. Same for Return OTP on the return date.
+## Stage 2 — return policy and secure return lifecycle
 
-### Shop Owner
-- `VendorOrders`: "Mark Ready for Pickup" button (replaces current dispatch flow). On click → sets status + triggers broadcast function.
-- Remove `VendorQRVerify` from vendor dashboard and its route mount. Keep the file to avoid other imports breaking — mark deprecated.
-- On return: inspect + "Mark Completed" button.
+Confirmed policy: delivered purchases may be returned within seven days after delivery, unused only, with all accessories; no category exclusions unless specified by the owner. Confirm the eligible amount and initial return fee before enabling new purchase-return credit/charging paths. Do not invent those financial rules.
 
-### Admin
-- New `AdminDeliveryPartnersPanel` under `pages/Admin.tsx` tab "Delivery Partners":
-  - List pending / approved / rejected / suspended.
-  - Detail drawer: personal info, all doc previews (signed URLs), contact links, Approve / Reject (+ reason) / Suspend / Reactivate buttons.
-  - Approval grants `delivery_partner` role via `admin_set_user_role`.
+Extend existing return rows additively with financial snapshots, inspection fields, and assignment/verification references. Preserve old statuses and records; map existing statuses to the new display labels where practical and add only genuinely missing states. Add explicit backend transitions and operation-specific authorization. Customer request creation derives customer, shop, original order, and eligibility server-side. Existing order-level uniqueness is sufficient while orders represent one product; inspect actual quantity/item semantics before adding per-item returns.
 
-### Notifications
-- Extend `notification_type` enum with `delivery_update`.
-- DB triggers on `delivery_assignments` and `rentals` insert into `notifications` for the right audiences per the spec matrix.
+Provide separate customer, shop, delivery, and administrator return views with search and progress. Require rejection reasons; use private proof storage and valid order-based upload paths. Shop verification records received quantity, accessories, condition, evidence, and notes. Disputes halt credit and require an audited administrator decision.
 
-## 4. Removal of shop QR
+Acceptance: correct shop sees each request; other customers/shops cannot read it; unauthorized or skipped transitions fail; disputes never auto-credit; retries do not duplicate requests or notifications.
 
-- Remove `VendorQRVerify` mount from Vendor page.
-- Remove `verify-rental-qr` invocations from vendor UI.
-- Keep the edge function + `qr_token` column intact (no schema removal) so existing rentals don't break. Just no UI entry point.
+## Stage 3 — return pickup, navigation, and independent verification
 
-## 5. Testing
+Use an atomic, server-authorized return task claim that requires approved/online eligibility and prevents two partners winning. Existing delivery_assignments are order-based and allow multiple partner offers; decide whether an additive return reference is sufficient without conflicting with active outbound assignments. Separate return tasks in the partner dashboard.
 
-- Manual smoke via Playwright: register partner → admin approves → shop marks ready → partner accepts → OTP delivery → OTP return → completion.
-- Run `tsgo` and `bunx vitest run` after edits.
-- Verify Auth, Google login, Razorpay checkout, existing rentals list, admin dashboard all still load.
+Before acceptance expose only the minimal area/location details needed for distance and task choice; do not expose customer names or phone numbers. After assignment show full necessary pickup/drop information and directions. Label straight-line distance as approximate, not road travel time. Do not introduce continuous GPS tracking unless separately enabled with explicit consent and an active-task authorization design.
 
-## Technical notes
+Preserve customer QR generation. Add an order/task-bound, short-lived verification challenge for partner scanning rather than treating the legacy order token as reusable proof. Verify OTP or QR through the same atomic completion operation; neither method depends on success of the other. Handle camera denial, manual token entry, expiry, reuse, incorrect attempts, offline retries, and SMS failure honestly. Do not send real SMS from test fixtures.
 
-- OTP codes: `crypto.randomInt(100000, 1000000)`, stored as SHA-256 hash + salt in `code_hash`, 15-minute TTL.
-- Broadcast eligibility: `is_online = true AND status='approved' AND city = shop.city`. If none available, shop sees "No partners online — admin will assign manually" and admin can force-assign.
-- All new tables: `GRANT SELECT/INSERT/UPDATE ON ... TO authenticated; GRANT ALL TO service_role;` plus RLS scoped by `auth.uid()` or `has_role`.
-- Design: reuse existing card, badge, tabs, InputOTP, and rose/cream token palette — no new colors.
-- File uploads: 5MB limit per doc, image/pdf only, client-side validation.
-- Estimated: 1 migration, 4 edge functions, ~12 new frontend files, ~6 edits to existing files.
+Acceptance: concurrent claims produce one assignee; unrelated partners cannot inspect tasks; customer pickup requires verification; partners cannot verify product condition; expired/reused/wrong-task QR and OTP fail; both methods converge without duplicate confirmation.
 
-Reply "approve" (or with tweaks) and I'll build it.
+## Stage 4 — wallet ledger and return fees
+
+Create an internal wallet account and append-only financial ledger, separate from rewards and external wallets. Store integer paise. Backend transactions lock the account/return, derive amounts from settled eligible order values, cap deductions to the eligible amount, and credit each verified return exactly once. Store the fee rule and its snapshot; later fee changes never silently change a submitted return quote.
+
+Create admin-configurable fixed/percentage fee settings with activation and policy text. Add category rules only if the confirmed policy needs them. Do not charge any unapproved deduction. Show pending credit separately from spendable balance; expose customer-only wallet history and audited administrator transaction views. Manual adjustments use one explicit audited operation, not direct balance edits.
+
+Acceptance: exact paise calculation, capped fees, no pending-credit spending, one credit after repeated verification, no negative balances, and correct concurrent debits. Cross-user reads and client balance/ledger writes fail.
+
+## Stage 5 — internal wallet checkout and financial reconciliation
+
+Add internal balance as a distinct payment source, preserving the existing external-wallet option. Reserve wallet funds atomically against the order with a unique reference and compute the remaining amount server-side. Do not change grand_total to hide the wallet contribution. Full-wallet orders finalize atomically; partial orders use Razorpay only for the remaining payable amount.
+
+Inspect and adapt all relevant payment routes together: Razorpay creation/verification, manual UPI review, COD/store payment, receipts, settlements, refunds, and failure/cancellation handling. Match payment proof to the server-created amount and order. Release reservations on failed/cancelled flows safely; retries and concurrent gateway callbacks cannot double debit, credit, or finalize. A partial-payment return cannot refund more than the eligible settled value.
+
+Acceptance: full/partial wallet purchases, preserved balance remainder, gateway failure and safe retry, duplicate callbacks, concurrent checkout, accurate receipts/settlements, and unchanged standard checkout without wallet usage. No real payment is considered tested without an authorized test transaction.
+
+## Stage 6 — administration, regression, and release
+
+Extend existing settings, returns, wallet, delivery, users, disputes, product/shop management, notification, and audit sections. Compute statistics through complete backend aggregates with correct authorization, not capped client lists. Reuse existing notification infrastructure; deduplicate by operation/event identity.
+
+Run the brief's rental, return, wallet, verification, and four-role regression scenarios. Retain focused rule tests and exercise the relevant screens in the browser. Check build, runtime, permission, storage, concurrency, and transaction recovery errors after each stage. Verify all necessary configuration without exposing secret values.
+
+Before acceptance: review tested additive migrations and recovery steps, confirm backup evidence, review external configuration and fixture exclusion, inspect all role paths, and obtain release approval. Apply the reviewed changes and publish only after the release gate is satisfied. The final implementation report must list features, changed files, migrations, functions, access-policy changes, external configuration, tests, limitations, and remaining release steps.
+
+## Open decisions and release blockers
+
+- Owner confirmation: initial return fee (including its eligible amount basis). Return eligibility is confirmed as seven days, unused only, with all accessories.
+- Owner evidence: newest recoverable backup timestamp before any live risky changes.
+- External setup: supported SMS provider credentials and sender configuration; end-to-end SMS testing remains blocked without them.
+- Isolated draft creation must succeed before any test database writes. Main preview is not isolated.
+
+## Current delivery status
+
+Dependency inspection and this plan are complete. No application source, live database rows, permissions, payment settings, or external integrations were changed by this audit. Implementation and runtime acceptance tests are not complete. Start Stage 1 in an isolated draft; implement the confirmed seven-day return eligibility rule; hold financial-policy-dependent activation until the owner's fee answer arrives.
