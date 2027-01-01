@@ -33,7 +33,7 @@ Acceptance: OFF rejects direct new-rental API attempts and vendor rental edits; 
 
 ## Stage 2 — return policy and secure return lifecycle
 
-Confirmed policy: delivered purchases may be returned within seven days after delivery, unused only, with all accessories; no category exclusions unless specified by the owner. Both fee types are selected and the percentage is confirmed at 5% of the eligible purchased-item amount. The owner named the fixed component “platform fee”; confirm whether this refers to the original order charge or recalculation using the existing slabs, plus the eligible amount basis, before enabling new purchase-return credit/charging paths. Do not invent those financial rules.
+Confirmed policy: delivered purchases may be returned within seven days after delivery, unused only, with all accessories; no category exclusions unless specified by the owner. Confirmed return fee: recalculate the existing platform-fee slabs on the eligible returned-item amount, then add 5% of that amount. Do not substitute the original checkout fee. Confirm the eligible refund amount from the settled returned product quantity before activation and cap the total deduction at that amount. Do not invent those financial rules.
 
 Extend existing return rows additively with financial snapshots, inspection fields, and assignment/verification references. Preserve old statuses and records; map existing statuses to the new display labels where practical and add only genuinely missing states. Add explicit backend transitions and operation-specific authorization. Customer request creation derives customer, shop, original order, and eligibility server-side. The current schema and Cart insert each product line as a rentals row with product_id and quantity. Add quantity-aware partial returns without rebuilding orders or dropping the existing one-request-per-order uniqueness constraint: track requested/verified quantities and the remaining non-returned quantity. If a future grouped multi-product order is introduced, attach item references additively rather than assuming such a structure already exists.
 
@@ -55,7 +55,7 @@ Acceptance: concurrent claims produce one assignee; unrelated partners cannot in
 
 Create an internal wallet account and append-only financial ledger, separate from rewards and external wallets. Store integer paise. Backend transactions lock the account/return, derive amounts from settled eligible order values, cap deductions to the eligible amount, and credit each verified return exactly once. Wallet credit is the normal method, not an unconditional legal restriction: an applicable legally required refund method must take precedence; hold financial activation until the disclosed refund terms and exception path are reviewed. Store the fee rule and its snapshot; later fee changes never silently change a submitted return quote.
 
-Create admin-configurable combined platform-fee-and-percentage settings with activation and policy text. The percentage is 5%; the platform-fee component basis is awaiting clarification. Do not silently charge again a fee already retained or excluded from the eligible refund amount; show all inclusions/deductions separately. Add category rules only if the confirmed policy needs them. Do not charge any unapproved deduction. Show pending credit separately from spendable balance; expose customer-only wallet history and audited administrator transaction views. Manual adjustments use one explicit audited operation, not direct balance edits.
+Create admin-configurable combined platform-fee-and-percentage settings with activation and policy text. The percentage is 5%; the platform-fee component must be recalculated from existing slabs using the eligible returned-item amount. Do not silently charge again a fee already retained or excluded from the eligible refund amount; show all inclusions/deductions separately. Add category rules only if the confirmed policy needs them. Do not charge any unapproved deduction. Show pending credit separately from spendable balance; expose customer-only wallet history and audited administrator transaction views. Manual adjustments use one explicit audited operation, not direct balance edits.
 
 Acceptance: exact paise calculation, capped fees, no pending-credit spending, one credit after repeated verification, no negative balances, and correct concurrent debits. Cross-user reads and client balance/ledger writes fail.
 
@@ -77,14 +77,14 @@ Before acceptance: review tested additive migrations and recovery steps, confirm
 
 ## Open decisions and release blockers
 
-- Owner confirmation: whether the platform-fee component uses the original checkout charge or a fresh calculation from existing slabs, plus the eligible amount basis. The percentage is confirmed at 5%. Return eligibility is confirmed as seven days, unused only, with all accessories.
+- Confirmed financial setting: existing platform-fee slabs recalculated on the eligible returned-item amount plus 5%. Review the eligible settled-product refund base, partial-quantity allocation, and policy/legal exceptions before activation. Return eligibility is confirmed as seven days, unused only, with all accessories.
 - Owner evidence: newest recoverable backup timestamp before any live risky changes.
 - External setup: supported SMS provider credentials and sender configuration; end-to-end SMS testing remains blocked without them.
 - The implementation draft has been created. The drafts list confirms its own isolated test database; changes there do not reach the live app. Main preview is not isolated.
 
 ## Current delivery status
 
-Dependency inspection and this plan are complete. No application source, live database rows, permissions, payment settings, or external integrations were changed by this audit. Implementation and runtime acceptance tests are not complete. Stage 1 has been dispatched to the separate implementation draft and is running; completion and test results have not yet been reported. Implement the confirmed seven-day return eligibility rule in the later return stage; hold financial activation until the platform-fee component basis is clarified.
+Dependency inspection and this plan are complete. No application source, live database rows, permissions, payment settings, or external integrations were changed by this audit. Implementation and runtime acceptance tests are not complete. Stage 1 has been dispatched to the separate implementation draft and is running; completion and test results have not yet been reported. Implement the confirmed seven-day return eligibility rule in the later return stage; implement the confirmed slab-plus-5% calculation with financial activation gated by isolated tests, refund-policy review, and release approval.
 
 
 ## Part 17 — additional business safeguards
@@ -126,9 +126,9 @@ The owner confirmed these additions belong in the existing draft “Rental, Retu
 - Preserve existing OTP expiry/attempt safeguards. There is no standard backend-wide rate-limiting primitive; additional ad-hoc sensitive-API throttling requires owner confirmation of its extra maintenance/tradeoffs before implementation. This is a held enhancement, not a claim that the existing endpoints are protected by a universal limiter.
 - Add test cases for quantity-level partial return and deadline boundaries, stock reservation contention, damaged-return hold, unavailable-partner reassignment, post-settlement return adjustment, pending wallet credit, repeated webhook calls, failed delivery without automatic wallet posting, unauthorized condition approval, and administrator-visible error recovery.
 
-### Additional unresolved policy decisions
+### Confirmed fee and remaining policy decisions
 
-- Percentage fee is confirmed at 5%. The owner described the fixed component as “platform fee”; original-order fee versus recalculated existing slabs is still awaiting clarification, as is the eligible amount basis.
+- Both return fee components are confirmed: existing slabs recalculated on the eligible returned-item amount plus 5%. The refund-base/partial-quantity allocation and legal exception handling still need financial-policy validation, not another fee-rate choice.
 - Category overrides can be configured, but no initial override values have been supplied; preserve the approved default.
 - Cancellation charges/refund/partner-compensation rules and the exact simultaneous-task capacity must be confirmed against business policy/current model before enabling corresponding financial/capacity changes.
 - Required legal refund exceptions and disclosed wallet terms need review; no legal compliance conclusion is claimed.
@@ -137,3 +137,8 @@ The owner confirmed these additions belong in the existing draft “Rental, Retu
 ### Current Part 17 status
 
 Requirements and integration plan recorded; no Part 17 app or live-database changes performed here. The implementation handoff to the existing draft still requires submitting this addendum in that draft's chat. No new end-to-end simulation or financial flow has been claimed tested.
+
+
+### Confirmed return fee calculation
+
+For an eligible returned-item amount A in integer paise, compute the existing platform-fee slab component on A, plus the 5% component using one documented paise-rounding rule, then cap the total fee at A. Display A, each fee component, total deduction, and final credit separately. No extra deductions without an approved policy. Store the applicable slab/version and quote on the return; do not change it after submission or charge it twice. The original checkout platform fee is not the source of the return's slab component. Tests must cover slab boundaries, tiny values/paise rounding, fee caps, partial quantities, repeated verification, and configuration changes after a quote. These are implementation acceptance requirements, not a claim that the calculation is deployed or tested.
