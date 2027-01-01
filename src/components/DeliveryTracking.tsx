@@ -344,8 +344,7 @@ export function CustomerReturnPanel({ rentalId }: { rentalId: string }) {
     const path = `${ret.id}/${Date.now()}-${file.name}`;
     const { error: upErr } = await supabase.storage.from("rental-proofs").upload(path, file, { upsert: false });
     if (upErr) { setUploading(false); return toast.error(upErr.message); }
-    const { data: pub } = supabase.storage.from("rental-proofs").getPublicUrl(path);
-    const { error } = await supabase.from("return_requests").update({ photos: [...(ret.photos ?? []), pub.publicUrl] }).eq("id", ret.id);
+    const { error } = await supabase.from("return_requests").update({ photos: [...(ret.photos ?? []), path] }).eq("id", ret.id);
     setUploading(false);
     if (error) return toast.error(error.message);
     toast.success("Photo uploaded");

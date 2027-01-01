@@ -43,6 +43,13 @@
       "when": 1798732311327,
       "tag": "0005_restore_checkout_payment_settings_access",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798789728933,
+      "tag": "0006_blocked_admin_loses_admin_access",
+      "breakpoints": true
     }
   ]
 }

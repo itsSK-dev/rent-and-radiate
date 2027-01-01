@@ -98,11 +98,10 @@ export function RentalProofPanel({ rentalId, role, stages = ["before_delivery", 
     const path = `${rentalId}/${stage}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     const { error: upErr } = await supabase.storage.from("rental-proofs").upload(path, file, { upsert: false });
     if (upErr) { setBusyStage(null); return toast.error(`Upload failed: ${upErr.message}`); }
-    const { data: pub } = supabase.storage.from("rental-proofs").getPublicUrl(path);
     const { error } = await supabase.from("rental_images").insert({
       rental_id: rentalId,
       uploaded_by: user.id,
-      image_url: pub.publicUrl,
+      image_url: path,
       stage,
     });
     setBusyStage(null);
@@ -281,8 +280,7 @@ export function OpenDisputeButton({ rentalId, className }: { rentalId: string; c
       const path = `disputes/${rentalId}/${Date.now()}-${f.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const { error: upErr } = await supabase.storage.from("rental-proofs").upload(path, f);
       if (upErr) { setBusy(false); return toast.error(`Upload failed: ${upErr.message}`); }
-      const { data: pub } = supabase.storage.from("rental-proofs").getPublicUrl(path);
-      uploaded.push(pub.publicUrl);
+      uploaded.push(path);
     }
     const { error } = await supabase.from("disputes").insert({
       rental_id: rentalId,

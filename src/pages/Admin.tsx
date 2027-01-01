@@ -297,8 +297,7 @@ function DisputeCard({ d, onUpdate }: { d: Dispute; onUpdate: (patch: Partial<Di
     const path = `disputes/${d.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
     const { error: upErr } = await supabase.storage.from("rental-proofs").upload(path, file);
     if (upErr) { setUploading(false); return toast.error(`Upload failed: ${upErr.message}`); }
-    const { data: pub } = supabase.storage.from("rental-proofs").getPublicUrl(path);
-    const next = [...evidence, pub.publicUrl];
+    const next = [...evidence, path];
     const { error } = await supabase.from("disputes").update({ evidence_images: next }).eq("id", d.id);
     setUploading(false);
     if (error) return toast.error(error.message);
