@@ -33,7 +33,7 @@ Acceptance: OFF rejects direct new-rental API attempts and vendor rental edits; 
 
 ## Stage 2 — return policy and secure return lifecycle
 
-Confirmed policy: delivered purchases may be returned within seven days after delivery, unused only, with all accessories; no category exclusions unless specified by the owner. Confirm the eligible amount and initial return fee before enabling new purchase-return credit/charging paths. Do not invent those financial rules.
+Confirmed policy: delivered purchases may be returned within seven days after delivery, unused only, with all accessories; no category exclusions unless specified by the owner. Both fixed and percentage return fees are selected. Confirm the eligible amount, fixed rupee fee, and percentage rate before enabling new purchase-return credit/charging paths. Do not invent those financial rules.
 
 Extend existing return rows additively with financial snapshots, inspection fields, and assignment/verification references. Preserve old statuses and records; map existing statuses to the new display labels where practical and add only genuinely missing states. Add explicit backend transitions and operation-specific authorization. Customer request creation derives customer, shop, original order, and eligibility server-side. Existing order-level uniqueness is sufficient while orders represent one product; inspect actual quantity/item semantics before adding per-item returns.
 
@@ -55,7 +55,7 @@ Acceptance: concurrent claims produce one assignee; unrelated partners cannot in
 
 Create an internal wallet account and append-only financial ledger, separate from rewards and external wallets. Store integer paise. Backend transactions lock the account/return, derive amounts from settled eligible order values, cap deductions to the eligible amount, and credit each verified return exactly once. Store the fee rule and its snapshot; later fee changes never silently change a submitted return quote.
 
-Create admin-configurable fixed/percentage fee settings with activation and policy text. Add category rules only if the confirmed policy needs them. Do not charge any unapproved deduction. Show pending credit separately from spendable balance; expose customer-only wallet history and audited administrator transaction views. Manual adjustments use one explicit audited operation, not direct balance edits.
+Create admin-configurable combined fixed-and-percentage fee settings with activation and policy text; neither initial rate has been supplied. Add category rules only if the confirmed policy needs them. Do not charge any unapproved deduction. Show pending credit separately from spendable balance; expose customer-only wallet history and audited administrator transaction views. Manual adjustments use one explicit audited operation, not direct balance edits.
 
 Acceptance: exact paise calculation, capped fees, no pending-credit spending, one credit after repeated verification, no negative balances, and correct concurrent debits. Cross-user reads and client balance/ledger writes fail.
 
@@ -77,11 +77,11 @@ Before acceptance: review tested additive migrations and recovery steps, confirm
 
 ## Open decisions and release blockers
 
-- Owner confirmation: initial return fee (including its eligible amount basis). Return eligibility is confirmed as seven days, unused only, with all accessories.
+- Owner confirmation: the fixed rupee amount and percentage rate for the combined return fee, plus the eligible amount basis. Return eligibility is confirmed as seven days, unused only, with all accessories.
 - Owner evidence: newest recoverable backup timestamp before any live risky changes.
 - External setup: supported SMS provider credentials and sender configuration; end-to-end SMS testing remains blocked without them.
-- Isolated draft creation must succeed before any test database writes. Main preview is not isolated.
+- The implementation draft has been created. The drafts list confirms its own isolated test database; changes there do not reach the live app. Main preview is not isolated.
 
 ## Current delivery status
 
-Dependency inspection and this plan are complete. No application source, live database rows, permissions, payment settings, or external integrations were changed by this audit. Implementation and runtime acceptance tests are not complete. Start Stage 1 in an isolated draft; implement the confirmed seven-day return eligibility rule; hold financial-policy-dependent activation until the owner's fee answer arrives.
+Dependency inspection and this plan are complete. No application source, live database rows, permissions, payment settings, or external integrations were changed by this audit. Implementation and runtime acceptance tests are not complete. Stage 1 has been dispatched to the separate implementation draft and is running; completion and test results have not yet been reported. Implement the confirmed seven-day return eligibility rule in the later return stage; hold financial activation until the owner supplies both fee rates.
